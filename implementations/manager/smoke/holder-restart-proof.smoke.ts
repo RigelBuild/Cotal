@@ -50,11 +50,7 @@ const SENDER = "dm-sender";
 const prefix = `wave-seat-rproof-${token}-`;
 process.env.WAVE_SEAT_UNIT_PREFIX = prefix;
 
-const sleep = (ms: number): Promise<void> => {
-  const { promise, resolve: done } = Promise.withResolvers<void>();
-  setTimeout(done, ms);
-  return promise;
-};
+const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 let pass = 0, fail = 0;
 const check = (name: string, cond: boolean, extra?: unknown): void => {
@@ -107,7 +103,7 @@ const waitForDm = async (id: string, text: string, from: string, pid: number): P
 };
 
 const registerSeat = registry.register.bind(registry);
-registerSeat({
+const holderStub: Connector = {
   kind: "connector",
   name: "holder-stub",
   requires: ["node"],
@@ -120,7 +116,8 @@ registerSeat({
     };
     return { command: "/bin/sh", args: ["-c", "exec \"$1\" \"$2\" 2>\"$3\"", "seat", process.execPath, seatScript, seatStderr], env };
   },
-} satisfies Connector);
+};
+registerSeat(holderStub);
 
 type ManagedRow = { id: string; handle: { kind: string; reference?: RuntimeReference } };
 /** Test seam: the managed-seat map is private to Manager. Read it by name, as manager-reconcile-ownership.smoke.ts does. */
