@@ -614,5 +614,59 @@ const proto = MeshAgent.prototype as unknown as {
   );
 }
 
+// RIG-18616: a DM with no replyTo to a peer whose waiting messages span two conversations is a new
+// conversation, not a refusal. The sender cannot pick which conversation the answer belongs to.
+{
+  const mkMsg = (channel = "ch") =>
+    ({ id: "m", ts: 1, space: "demo", from: { id: "a", name: "alice", kind: "agent" }, channel, parts: [] }) as never;
+  const peer = { card: { id: "OTTOID0000000000000000000000000000000000000", name: "otto", role: "worker" }, status: "idle" };
+  const unanswered = new Map<string, { fromId: string; contextId?: string; text?: string; pending?: boolean }>([
+    ["q1", { fromId: peer.card.id, contextId: "conv-1", text: "question q1" }],
+    ["q2", { fromId: peer.card.id, contextId: "conv-2", text: "question q2" }],
+  ]);
+  const unicasts: { to: string; stamp: { replyTo?: string; contextId?: string } }[] = [];
+  const agent = new MeshAgent({
+    space: "demo",
+    name: "alice",
+    servers: "nats://127.0.0.1:4222",
+    subscribe: ["ch"],
+    allowSubscribe: ["ch"],
+    allowPublish: ["ch"],
+    kind: "agent",
+    tls: false,
+  });
+  agent.on("error", () => {});
+  // Stage the connected endpoint and pending map without opening a broker connection.
+  const stagedAgent = agent as unknown as {
+    _connected: boolean;
+    ep: Record<string, unknown>;
+    unanswered: typeof unanswered;
+  };
+  stagedAgent._connected = true;
+  stagedAgent.ep = {
+    card: { id: "ALICEID0000000000000000000000000000000000000", name: "alice" },
+    getRoster: () => [peer],
+    readPresence: async () => [peer],
+    unicastAttributed: async (to: string, _text: string, stamp: { replyTo?: string; contextId?: string }) => {
+      unicasts.push({ to, stamp });
+      return { msg: mkMsg("dm"), ack: { seq: unicasts.length, duplicate: false } };
+    },
+  };
+  stagedAgent.unanswered = unanswered;
+  agent.setContextId("fresh-context");
+  const sent = await agent.dm("otto", "a new conversation").then((r) => r, (e: unknown) => e);
+  check(
+    "a DM with no replyTo to a peer with two pending conversations is sent, not refused",
+    !(sent instanceof Error) && unicasts.length === 1,
+    sent instanceof Error ? sent.message : unicasts,
+  );
+  check(
+    "that DM is a new conversation: it names no waiting message and takes the agent's own context",
+    unicasts[0]?.stamp.replyTo === undefined && unicasts[0]?.stamp.contextId === "fresh-context",
+    unicasts[0],
+  );
+  check("both waiting messages stay waiting", unanswered.size === 2 && unanswered.has("q1") && unanswered.has("q2"), [...unanswered.keys()]);
+}
+
 console.log(`\nSEND-CHANNEL-RECEIPT SMOKE ${fail === 0 ? "OK" : "FAILED"}  (${pass} passed, ${fail} failed)`);
 process.exit(fail === 0 ? 0 : 1);
