@@ -14,6 +14,7 @@ import type { Presence, PresenceStatus } from "./types.js";
 import { LINE_BREAK } from "./peer-label.js";
 import { peerLabel } from "./peer-label.js";
 import { isWellFormedUnicode } from "./canonical-json.js";
+import { parsePrincipalKey } from "./subjects.js";
 
 export { peerLabel };
 
@@ -123,6 +124,43 @@ export function sharedNameIds(roster: Presence[], opts: { selfId?: string } = {}
     if (pool.length > 1) for (const p of pool) ids.add(p.card.id);
   }
   return ids;
+}
+
+/** Keys of the live rows: the owner of the row's principal id plus its exact display name. A row
+ *  whose id is not a principal has no owner and gets no key. */
+function liveOwnerNames(roster: readonly Presence[]): Set<string> {
+  const keys = new Set<string>();
+  for (const p of roster) {
+    const owner = p.status === "offline" ? undefined : parsePrincipalKey(p.card.id)?.owner;
+    if (owner !== undefined) keys.add(`${owner}\u0000${p.card.name}`);
+  }
+  return keys;
+}
+
+/**
+ * Whether a principal that is not live is shadowed by a live row of `roster`: a live row whose
+ * principal has the same owner and whose display name equals `name` exactly. A principal that is
+ * live on `roster` is never shadowed, nor is one whose id is not `<owner>.<actor>`.
+ */
+export function shadowedByLive(roster: readonly Presence[], principal: string, name: string): boolean {
+  if (roster.some((p) => p.card.id === principal && p.status !== "offline")) return false;
+  const owner = parsePrincipalKey(principal)?.owner;
+  return owner !== undefined && liveOwnerNames(roster).has(`${owner}\u0000${name}`);
+}
+
+/**
+ * The roster without its offline rows that a live row shadows: an offline row is left out only when
+ * a live row has the same principal owner and the same display name. A restarted seat keeps its old
+ * offline copies in the roster, and those copies must not stand for it. Live rows, and offline rows
+ * with a different owner or name, are always kept.
+ */
+export function hideShadowedOffline(roster: readonly Presence[]): Presence[] {
+  const live = liveOwnerNames(roster);
+  return roster.filter((p) => {
+    if (p.status !== "offline") return true;
+    const owner = parsePrincipalKey(p.card.id)?.owner;
+    return owner === undefined || !live.has(`${owner}\u0000${p.card.name}`);
+  });
 }
 
 /** Maximum length of a display name, in UTF-16 code units.

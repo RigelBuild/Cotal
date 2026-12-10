@@ -22,7 +22,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json --emitDeclarationOnly && pnpm run bundle",
-    "bundle": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/index.js --external:@cotal-ai/core && node -e \"require('node:fs').copyFileSync('node_modules/@cotal-ai/pi/dist/standalone.js','dist/standalone.js')\"",
+    "bundle": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/index.js --external:@cotal-ai/core && node -e \"require('node:fs').copyFileSync('node_modules/@cotal-ai/pi/dist/standalone.js','dist/standalone.js')\" && node -e \"require('node:fs').copyFileSync('../connector-core/src/docs-index.bin','dist/docs-index.bin')\" && node -e \"require('node:fs').copyFileSync('../connector-core/src/docs-bundle.bin','dist/docs-bundle.bin')\"",
     "test": "pnpm run build && tsx omp.smoke.ts",
     "prepublishOnly": "pnpm run build"
   },

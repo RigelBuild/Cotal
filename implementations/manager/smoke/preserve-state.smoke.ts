@@ -1289,6 +1289,30 @@ let openInventory: ManagerResumeAgent;
   );
 }
 
+// Regression (RIG-13625): ps matched presence by name, so a restarted seat's old offline copies,
+// listed after its live row, replaced that row and ps showed the live seat as not working. Offline
+// copies with the live row's owner and name are dropped; the live row's status is the verdict.
+{
+  const manager = managerWith((name) => fakeHandle(name));
+  const map = (manager as unknown as { agents: Map<string, unknown> }).agents;
+  map.set("busy", managed("busy", "busy_id", fakeHandle("busy"), "persona"));
+  const row = (actor: string, status: string, lifecycleUid: string) => ({
+    card: { id: principalKey(DEV_OWNER, actor).key, name: "busy" }, status, lifecycleUid, ts: Date.now(),
+  });
+  (manager as unknown as { ep: { getRoster: () => unknown[] } }).ep.getRoster = () => [
+    row("busy_id", "working", uidFor("busy")),
+    row("busy_old1", "offline", uidFor("busyold1")),
+    row("busy_old2", "offline", uidFor("busyold2")),
+  ];
+  const listed = await control(manager, "admin", "ps", {});
+  const busy = (listed.data as { name: string; mesh: string; presenceIdentityVerified?: boolean }[]).find((a) => a.name === "busy");
+  check(
+    "ps reads a live seat as live beside two offline copies with its owner and name",
+    busy?.mesh === "working" && busy.presenceIdentityVerified === true,
+    busy,
+  );
+}
+
 {
   let waitCalls = 0;
   const handle: AgentHandle = {

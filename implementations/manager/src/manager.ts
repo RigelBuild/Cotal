@@ -162,6 +162,7 @@ import {
   credRowKey,
   parseLedgerRow,
   type CredentialLedgerRow,
+  hideShadowedOffline,
 } from "@cotal-ai/core";
 // The manager's ONE §13.6 session plane — offer mint + one-use redeem + PTY-bridge
 // standup for `attach`, over a dedicated standing session-LEDGER connection (the byte rails ride
@@ -13938,7 +13939,9 @@ export class Manager {
    *  `ownerFilter`: restrict to agents whose spawn-time stored `userOwner` equals it (the ps/status
    *  owner-domain bound); undefined = unbounded. {@link NO_OWNER_MATCHES} matches nothing. */
   private list(ownerFilter?: string) {
-    const roster = new Map(this.ep.getRoster().map((p) => [p.card.name, p]));
+    // Keyed by name, so a later row for the same name replaces an earlier one. A restarted seat's old
+    // offline copies (same owner, same name) are dropped first so they cannot replace its live row.
+    const roster = new Map(hideShadowedOffline(this.ep.getRoster()).map((p) => [p.card.name, p]));
     const observedAt = Date.now();
     // The roster is only evidence while THIS observer's presence watch is fresh. A stale view
     // (whole-bucket silence past TTL) or an unpopulated one (snapshot not yet replayed) cannot

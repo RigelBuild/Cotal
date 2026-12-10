@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { registry } from "@cotal-ai/core";
 import { ompConnector } from "./src/connector.js";
 
@@ -21,6 +22,8 @@ assert.equal(fresh.env.COTAL_PI_FRESH_SESSION, "1");
 assert.equal(fresh.command, "omp");
 assert.equal(fresh.args[0], "--extension");
 assert.ok(existsSync(fresh.args[1]!), `bundle missing: ${fresh.args[1]}`);
+assert.ok(existsSync(fileURLToPath(new URL("./dist/docs-bundle.bin", import.meta.url))), "docs corpus missing from OMP package bundle");
+assert.ok(existsSync(fileURLToPath(new URL("./dist/docs-index.bin", import.meta.url))), "docs index missing from OMP package bundle");
 
 const resumed = launch({ ...base, resume: "source-id" });
 assert.deepEqual(resumed.args.slice(resumed.args.indexOf("--fork"), resumed.args.indexOf("--fork") + 2), ["--fork", "source-id"]);
