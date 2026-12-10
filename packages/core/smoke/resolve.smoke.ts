@@ -3,7 +3,7 @@
  * Asserts the deterministic, fail-loud rules in src/resolve.ts.
  */
 import assert from "node:assert/strict";
-import { readsDirectMessages, resolvePeer, sharedNameIds, AmbiguousPeerError, assertValidName } from "../src/resolve.js";
+import { readsDirectMessages, resolvePeer, sharedNameIds, hideShadowedOffline, shadowedByLive, AmbiguousPeerError, assertValidName } from "../src/resolve.js";
 import type { Presence, PresenceStatus } from "../src/types.js";
 
 let seq = 0;
@@ -107,6 +107,23 @@ assert.equal(resolvePeer([p("alice")], "nobody"), undefined);
   const b = p("bob", "offline", "B");
   assert.deepEqual([...sharedNameIds([a, b])].sort(), ["A", "B"]);
   assert.equal(sharedNameIds([a]).size, 0);
+}
+
+// RIG-13625: one live seat and two offline copies with its owner and name keep only the live row.
+// An offline row with another owner or another name, and every live row, are kept.
+{
+  const live = p("builder", "working", "o.builder_3");
+  const old1 = p("builder", "offline", "o.builder_1");
+  const old2 = p("builder", "offline", "o.builder_2");
+  const foreign = p("builder", "offline", "x.builder_1");
+  const renamed = p("Builder", "offline", "o.builder_0");
+  const twin = p("builder", "idle", "o.builder_4");
+  assert.deepEqual(hideShadowedOffline([old1, live, old2]).map((r) => r.card.id), ["o.builder_3"]);
+  assert.deepEqual(hideShadowedOffline([old1, old2, foreign, renamed]).map((r) => r.card.id), ["o.builder_1", "o.builder_2", "x.builder_1", "o.builder_0"]);
+  assert.deepEqual(hideShadowedOffline([live, twin, foreign, renamed]).map((r) => r.card.id), ["o.builder_3", "o.builder_4", "x.builder_1", "o.builder_0"]);
+  assert.equal(shadowedByLive([live, old1], "o.builder_1", "builder"), true);
+  assert.equal(shadowedByLive([live, foreign], "x.builder_1", "builder"), false);
+  assert.equal(shadowedByLive([live, twin], "o.builder_4", "builder"), false);
 }
 
 // name validation: accept human display names + roster names; reject reserved/edge shapes

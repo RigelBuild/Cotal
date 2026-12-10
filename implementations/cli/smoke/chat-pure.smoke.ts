@@ -378,7 +378,14 @@ const task = msg({ id: "t1", kind: "anycast", service: "reviewer", from: { id: "
   const bob = resolveDmTarget("bob", roster, "current", engine, me);
   check("a name one principal carries still resolves", !("outcome" in bob) && bob.id === "o.bob", bob);
   const went = resolveDmTarget("alice", [presence("u_c.alice", "alice"), presence("u_a.alice", "alice", "offline")], "current", engine, me);
-  check("a heard sender now offline still makes its name ambiguous beside a live peer", "outcome" in went && went.code === "TARGET_AMBIGUOUS", went);
+  check("a heard sender now offline with another owner still makes its name ambiguous beside a live peer", "outcome" in went && went.code === "TARGET_AMBIGUOUS", went);
+  // RIG-13625: a restarted seat keeps its owner and name under a new actor. Its old copies, heard
+  // and now offline, are not other principals for the name.
+  const restarted = resolveDmTarget("alice",
+    [presence("u_c.alice", "alice"), presence("u_c.alice_old1", "alice", "offline"), presence("u_c.alice_old2", "alice", "offline")],
+    "current", heard(["u_c.alice_old1", "alice"], ["u_c.alice_old2", "alice"]), me);
+  check("one live seat beside two offline copies with its owner and name resolves to the live seat",
+    !("outcome" in restarted) && restarted.id === "u_c.alice", restarted);
   const reply = resolveDmTarget({ principal: "u_a.alice" }, roster, "current", engine, me);
   check("an exact principal is sent as is and keeps the name this session heard", !("outcome" in reply) && reply.id === "u_a.alice" && reply.name === "alice", reply);
   const absent = resolveDmTarget({ principal: "u_z.zed" }, [], "stale", heard(), me);

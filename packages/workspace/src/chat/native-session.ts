@@ -25,6 +25,7 @@ import {
   parsePrincipalKey,
   partsToText,
   resolvePeer,
+  shadowedByLive,
   type CotalEndpoint,
   type CotalMessage,
   type Delivery,
@@ -147,7 +148,10 @@ export function resolveDmTarget(
   }
   const named = new Map<string, { id: string; name: string }>();
   if (peer) named.set(peer.card.id, { id: peer.card.id, name: peer.card.name });
-  for (const sender of engine.sendersNamed(to)) if (!named.has(sender.id)) named.set(sender.id, sender);
+  // A heard sender that is now offline, beside a live row with its owner and name, is that seat's
+  // earlier incarnation, so it does not make the name ambiguous.
+  for (const sender of engine.sendersNamed(to))
+    if (!named.has(sender.id) && !shadowedByLive(roster, sender.id, sender.name)) named.set(sender.id, sender);
   if (named.size > 1) {
     const ids = [...named.keys()];
     // Each one-shot `cotal send` signs with its own principal and exits once it has sent, so a
