@@ -277,11 +277,9 @@ export class Spaces extends Store<SpacesState> {
   async askRemove(row: Named, failed = false): Promise<void> {
     const { space, label } = row, again = failed || this.get().attempts[space]?.kind === "remove";
     let idle: DisconnectReview | undefined;
-    await this.app.operations.run(spaceKey(space), { label: REMOVAL_QUESTION.checking, failure: `${label} wasn't turned off`, turns: "off" }, async ({ signal }) => {
+    await this.app.operations.run(spaceKey(space), { label: REMOVAL_QUESTION.checking, failure: `${label} wasn't turned off`, turns: "off", again: () => void this.askRemove(row, failed) }, async ({ signal }) => {
       if (again) { const now = await this.reread(space, signal); if (!now || !this.removable(now)) return; }
       const review = await this.disconnectReview(space, signal);
-      // The answer can come after the person took it back.
-      signal.throwIfAborted();
       if (!again && review.agents?.length === 0) idle = review; else this.review(row, review);
     });
     if (idle) await this.takeOff(row, idle);
